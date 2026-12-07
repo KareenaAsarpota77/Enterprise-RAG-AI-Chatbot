@@ -37,8 +37,8 @@ def recursive_chunking(text, chunk_size=400, chunk_overlap=40):
     return chunks
 
 def clean_document(text: str):
-    text = re.sub(r"[ \t]+", " ", text)
-    text = re.sub(r"\n{3,}", "\n\n", text)
+    text = re.sub(r"\n+", " ", text)
+    text = re.sub(r"\s+", " ", text)
     text = text.strip()
     return text
 

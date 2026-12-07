@@ -1,17 +1,14 @@
+import os
 from fastapi import APIRouter, UploadFile, File, Form, Depends, HTTPException
 from sqlalchemy.orm import Session
-
 from service.document import get_answers
-from service.vector_store import store_document
+from service.vector_store import store_document, retrieve_chunks
 from service.database import get_db
 from models.document_model import Document
-
 from PyPDF2 import PdfReader
 from io import BytesIO
 from docx import Document as DocxDocument
-
-from models.document_model import Document as DocumentModel
-import os
+from models.document_model import Document as DocumentModel, ChatMessage
 
 chat_router = APIRouter(
     prefix="/document"
@@ -142,12 +139,75 @@ def reprocess_document(document_id: int, db: Session = Depends(get_db)):
     }
 
 @chat_router.post("/ask")
-def ask_document(question: str = Form(...)):
+def ask_document(question: str = Form(...), db: Session = Depends(get_db)):
 
     answer = get_answers(question)
+
+    new_message = ChatMessage(
+        question=question,
+        answer=str(answer)
+    )
+
+    db.add(new_message)
+    db.commit()
+    db.refresh(new_message)
 
     return {
         "question": question,
         "answer": answer,
         "message": "Success"
+    }
+
+@chat_router.post("/search")
+def search_documents(question: str = Form(...)):
+    results = retrieve_chunks(question)
+
+    return {
+        "question": question,
+        "results": results
+    }
+
+@chat_router.get("/history")
+def get_chat_history(db: Session = Depends(get_db)):
+    history = db.query(ChatMessage).all()
+
+    return history
+
+@chat_router.get("/history/{chat_id}")
+def get_chat_history_by_id(
+    chat_id: int,
+    db: Session = Depends(get_db)
+):
+    history = db.query(ChatMessage).filter(
+        ChatMessage.message_id == chat_id
+    ).first()
+
+    if not history:
+        raise HTTPException(
+            status_code=404,
+            detail="Chat history not found"
+        )
+
+    return history
+
+@chat_router.delete("/history/{chat_id}")
+def delete_chat_history(
+    chat_id: int,
+    db: Session = Depends(get_db)
+):
+    history = db.query(ChatMessage).filter(
+        ChatMessage.message_id == chat_id
+    ).first()
+
+    if not history:
+        raise HTTPException(
+            status_code=404,
+            detail="Chat history not found"
+        )
+
+    db.delete(history)
+    db.commit()
+
+    return {
+        "message": "Chat history deleted successfully"
     }
