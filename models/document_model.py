@@ -37,3 +37,8 @@ class Document(Base):
         Integer,
         nullable=True
     )
+
+    file_path = Column(
+        String(500),
+        nullable=True
+    )

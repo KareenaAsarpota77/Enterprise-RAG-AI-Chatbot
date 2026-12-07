@@ -1,16 +1,17 @@
-from fastapi import APIRouter, UploadFile, File, Form, Depends
+from fastapi import APIRouter, UploadFile, File, Form, Depends, HTTPException
 from sqlalchemy.orm import Session
 
 from service.document import get_answers
 from service.vector_store import store_document
 from service.database import get_db
+from models.document_model import Document
 
 from PyPDF2 import PdfReader
 from io import BytesIO
 from docx import Document as DocxDocument
 
 from models.document_model import Document as DocumentModel
-
+import os
 
 chat_router = APIRouter(
     prefix="/document"
@@ -43,13 +44,13 @@ def extract_text(file_content: bytes, filename) -> str:
         return ""
 
 @chat_router.post("/upload")
-def upload_document(
-    file: UploadFile = File(...),
-
-    db: Session = Depends(get_db)
-):
+def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db)):
 
     file_content = file.file.read()
+
+    file_path = f"uploads/{file.filename}"
+    with open(file_path, "wb") as f:
+        f.write(file_content)
 
     document = extract_text(
         file_content,
@@ -62,7 +63,8 @@ def upload_document(
         filename=file.filename,
         file_type=file.filename.split(".")[-1].lower(),
         status="processed",
-        file_size=len(file_content)
+        file_size=len(file_content),
+        file_path=file_path
     )
 
     db.add(new_document)
@@ -76,6 +78,66 @@ def upload_document(
         "document_id": new_document.document_id,
         "filename": new_document.filename,
         "status": new_document.status,
+        "result": result
+    }
+
+@chat_router.get("/documents")
+def get_documents(db: Session = Depends(get_db)):
+    documents = db.query(Document).all()
+    return documents
+
+@chat_router.get("/documents/{document_id}")
+def get_document(document_id: int, db: Session = Depends(get_db)):
+    document = db.query(Document).filter(
+        Document.document_id == document_id
+    ).first()
+
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    return document
+
+@chat_router.delete("/documents/{document_id}")
+def delete_document(document_id: int, db: Session = Depends(get_db)):
+
+    document = db.query(Document).filter(
+        Document.document_id == document_id
+    ).first()
+
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    db.delete(document)
+    db.commit()
+
+    return {"message": "Document deleted successfully"}
+
+@chat_router.post("/documents/{document_id}/reprocess")
+def reprocess_document(document_id: int, db: Session = Depends(get_db)):
+
+    document = db.query(DocumentModel).filter(
+        DocumentModel.document_id == document_id
+    ).first()
+
+    if not document:
+        raise HTTPException(status_code=404, detail="Document not found")
+
+    with open(document.file_path, "rb") as f:
+        file_content = f.read()
+
+    extracted_document = extract_text(
+        file_content,
+        document.filename
+    )
+
+    result = store_document(extracted_document)
+
+    document.status = "processed"
+    db.commit()
+
+    return {
+        "message": "Document reprocessed successfully",
+        "document_id": document.document_id,
         "result": result
     }
 
