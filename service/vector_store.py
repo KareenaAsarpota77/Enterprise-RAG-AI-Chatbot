@@ -1,8 +1,10 @@
 import os
+import re
 from dotenv import load_dotenv
 from pinecone import Pinecone
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from types import SimpleNamespace
+
 
 load_dotenv()
 
@@ -34,6 +36,12 @@ def recursive_chunking(text, chunk_size=400, chunk_overlap=40):
     chunks = recursive_splitter.split_text(text=text)
     return chunks
 
+def clean_document(text: str):
+    text = re.sub(r"[ \t]+", " ", text)
+    text = re.sub(r"\n{3,}", "\n\n", text)
+    text = text.strip()
+    return text
+
 def parent_child_chunking(text, parent_chunker, child_chunker):
     parent_chunks = {}
     children_chunks = []
@@ -57,6 +65,8 @@ def parent_child_chunking(text, parent_chunker, child_chunker):
 
 
 def store_document(document):
+    document = clean_document(document)
+
     parent_chunks, children_chunks = parent_child_chunking(
         text=document,
         parent_chunker=paragraph_chunking,
@@ -64,6 +74,7 @@ def store_document(document):
     )
 
     chunks_result = children_chunks
+    
     chunks = [{
         "_id": f"chunk_{i}",
         "chunk_text": chunk["content"],
