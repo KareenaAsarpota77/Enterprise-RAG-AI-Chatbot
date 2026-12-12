@@ -9,6 +9,8 @@ from PyPDF2 import PdfReader
 from io import BytesIO
 from docx import Document as DocxDocument
 from models.document_model import Document as DocumentModel, ChatMessage, ChatSession
+from models.document_model import DocumentChunk
+from service.vector_store import index
 
 chat_router = APIRouter(
     prefix="/document"
@@ -109,6 +111,18 @@ def delete_document(document_id: int, db: Session = Depends(get_db)):
 
     if not document:
         raise HTTPException(status_code=404, detail="Document not found")
+    
+    db.query(DocumentChunk).filter(
+        DocumentChunk.document_id == document_id
+    ).delete()
+
+    db.commit()
+
+    index.documents.delete(
+        namespace="policy",
+        filter={
+            "document_id": {"$eq": document_id}
+        })
 
     db.delete(document)
     db.commit()
@@ -132,6 +146,18 @@ def reprocess_document(document_id: int, db: Session = Depends(get_db)):
         file_content,
         document.filename
     )
+
+    db.query(DocumentChunk).filter(
+        DocumentChunk.document_id == document_id
+    ).delete()
+
+    db.commit()
+
+    index.documents.delete(
+    namespace="policy",
+    filter={
+        "document_id": {"$eq": document_id}
+    })
 
     result = store_document(extracted_document, document.document_id, document.filename, db)
 
