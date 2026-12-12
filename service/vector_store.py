@@ -165,10 +165,8 @@ def keyword_search(query: str):
 def get_id(match):
     return getattr(match, "id", None)
 
-
 def get_text(match):
     return getattr(match, "chunk_text", "")
-
 
 def reciprocal_rank_fusion(result_list, weights=None, k=60):
     if weights is None:

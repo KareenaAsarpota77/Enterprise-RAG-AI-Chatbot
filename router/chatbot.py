@@ -36,6 +36,10 @@ def extract_text(file_content: bytes, filename) -> str:
                 text += paragraph.text + "\n"
 
             return text
+        
+        elif filename.endswith(".txt"):
+            text = file_content.decode("utf-8")
+            return text
 
     except Exception as e:
         print(f"Error extracting text: {e}")

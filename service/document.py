@@ -22,7 +22,6 @@ def get_answers(question: str):
     retrieved_chunks = []
 
     for chunk in retrieval_result.matches:
-
         retrieved_chunks.append({
             "chunk_id": chunk.id,
             "chunk_score": chunk.score,
@@ -31,6 +30,12 @@ def get_answers(question: str):
             "document_name": chunk.document_name,
             "page_number": chunk.page_number
         })
+    
+    if not retrieved_chunks:
+        return {
+            "answer": "I could not find this information in the uploaded documents.",
+            "sources": []
+        }
         
     content = "\n\n".join([
         chunk["chunk_text"]
