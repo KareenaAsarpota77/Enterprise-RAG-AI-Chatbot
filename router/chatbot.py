@@ -45,9 +45,18 @@ def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db))
 
     file_content = file.file.read()
 
+    os.makedirs("uploads", exist_ok=True)
+
     file_path = f"uploads/{file.filename}"
-    with open(file_path, "wb") as f:
-        f.write(file_content)
+
+    try:
+        with open(file_path, "wb") as f:
+            f.write(file_content)
+    except OSError:
+        raise HTTPException(
+            status_code=500,
+            detail="Could not save uploaded file"
+        )
 
     document = extract_text(file_content, file.filename)
 
@@ -65,7 +74,7 @@ def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db))
 
     db.refresh(new_document)
 
-    result = store_document(document, new_document.document_id, new_document.filename)
+    result = store_document(document, new_document.document_id, new_document.filename, db)
 
     return {
         "message": "Success",
@@ -124,7 +133,7 @@ def reprocess_document(document_id: int, db: Session = Depends(get_db)):
         document.filename
     )
 
-    result = store_document(extracted_document)
+    result = store_document(extracted_document, document.document_id, document.filename, db)
 
     document.status = "processed"
     db.commit()

@@ -4,7 +4,8 @@ from dotenv import load_dotenv
 from pinecone import Pinecone
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from types import SimpleNamespace
-
+from models.document_model import DocumentChunk
+from sqlalchemy.orm import Session
 
 load_dotenv()
 
@@ -17,11 +18,22 @@ pc = Pinecone(api_key=pinecone_api_key)
 
 index = pc.Index("chatbot")
 
-def paragraph_chunking(text: str):
-    chunks = text.split("\n\n")
+def recursive_parent_chunking(text, chunk_size= 1000, chunk_overlap=100):
+    recursive_splitter = RecursiveCharacterTextSplitter(
+        separators=[
+            "\n\n",
+            "\n",
+            ". ",
+            " ",
+            ""
+        ],
+        chunk_size=chunk_size,
+        chunk_overlap=chunk_overlap
+    )
+    chunks = recursive_splitter.split_text(text=text)
     return chunks
 
-def recursive_chunking(text, chunk_size=400, chunk_overlap=40):
+def recursive_child_chunking(text, chunk_size=400, chunk_overlap=40):
     recursive_splitter = RecursiveCharacterTextSplitter(
         separators=[
             "\n\n",
@@ -63,32 +75,49 @@ def parent_child_chunking(text, parent_chunker, child_chunker, document_id, docu
                 "document_name": document_name,
                 "page_number": None
             })
-
+                 
     return parent_chunks, children_chunks
 
 
-def store_document(document, document_id, document_name):
+def store_document(document, document_id, document_name, db: Session):
     document = clean_document(document)
 
     parent_chunks, children_chunks = parent_child_chunking(
         text=document,
-        parent_chunker=paragraph_chunking,
-        child_chunker=recursive_chunking,
+        parent_chunker=recursive_parent_chunking,
+        child_chunker=recursive_child_chunking,
         document_id=document_id,
         document_name=document_name
     )
 
     chunks_result = children_chunks
-    
-    chunks = [{
-        "_id": f"chunk_{i}",
-        "chunk_text": chunk["content"],
-        "source": "Document",
-        "parent_id": chunk["parent_id"],
-        "document_id": document_id,
-        "document_name": document_name,
-        "page_number": chunk["page_number"]
-    } for i, chunk in enumerate(chunks_result)]
+    chunks = []
+
+    for i, chunk in enumerate(chunks_result):
+
+        chunk_id = f"chunk_{document_id}_{i}"
+
+        new_chunk = DocumentChunk(
+            chunk_id=chunk_id,
+            document_id=document_id,
+            chunk_text=chunk["content"],
+            parent_id=str(chunk["parent_id"]),
+            page_number=chunk["page_number"]
+        )
+
+        db.add(new_chunk)
+
+        chunks.append({
+            "_id": chunk_id,
+            "chunk_text": chunk["content"],
+            "source": document_name,
+            "parent_id": chunk["parent_id"],
+            "document_id": document_id,
+            "document_name": document_name,
+            "page_number": chunk["page_number"]
+        })
+
+    db.commit()
 
     index.documents.upsert(
         namespace="policy",

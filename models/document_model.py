@@ -90,3 +90,36 @@ class ChatSession(Base):
         DateTime, 
         server_default=func.now()
     )
+
+class DocumentChunk(Base):
+    __tablename__ = "document_chunks"
+
+    id = Column(Integer, 
+        primary_key=True, 
+        index=True)
+    
+    chunk_id = Column(String(255), 
+        unique=True, 
+        nullable=False
+    )
+
+    document_id = Column(Integer, 
+        ForeignKey("documents.document_id"), 
+        nullable=False
+    )
+
+    chunk_text = Column(Text, 
+        nullable=False
+    )
+
+    parent_id = Column(String(255), 
+        nullable=True
+    )
+
+    page_number = Column(Integer, 
+        nullable=True
+    )
+
+    created_at = Column(DateTime, 
+        server_default=func.now()
+    )
