@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, Text
+from sqlalchemy import Column, Integer, String, DateTime, Text, ForeignKey
 from sqlalchemy.sql import func
 
 from service.database import Base
@@ -51,6 +51,11 @@ class ChatMessage(Base):
         primary_key=True, 
         index=True
     )
+        
+    chat_id = Column(Integer, 
+        ForeignKey("chat_sessions.chat_id"), 
+        nullable=True
+    )
 
     question = Column(
         Text, 
@@ -62,6 +67,25 @@ class ChatMessage(Base):
         nullable=False
     )
 
+    created_at = Column(
+        DateTime, 
+        server_default=func.now()
+    )
+
+class ChatSession(Base):
+    __tablename__ = "chat_sessions"
+        
+    chat_id = Column(
+        Integer, 
+        primary_key=True, 
+        index=True
+    )
+        
+    title = Column(
+        String(255), 
+        nullable=True
+    )
+    
     created_at = Column(
         DateTime, 
         server_default=func.now()

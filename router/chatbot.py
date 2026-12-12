@@ -8,7 +8,7 @@ from models.document_model import Document
 from PyPDF2 import PdfReader
 from io import BytesIO
 from docx import Document as DocxDocument
-from models.document_model import Document as DocumentModel, ChatMessage
+from models.document_model import Document as DocumentModel, ChatMessage, ChatSession
 
 chat_router = APIRouter(
     prefix="/document"
@@ -139,11 +139,20 @@ def reprocess_document(document_id: int, db: Session = Depends(get_db)):
     }
 
 @chat_router.post("/ask")
-def ask_document(question: str = Form(...), db: Session = Depends(get_db)):
+def ask_document(question: str = Form(...), chat_id: int = Form(None), db: Session = Depends(get_db)):
+
+    if chat_id is None or chat_id == 0:
+        new_chat = ChatSession(title=question[:255])
+        db.add(new_chat)
+        db.commit()
+        db.refresh(new_chat)
+
+        chat_id = new_chat.chat_id
 
     answer = get_answers(question)
 
     new_message = ChatMessage(
+        chat_id=chat_id,
         question=question,
         answer=str(answer)
     )
@@ -153,6 +162,8 @@ def ask_document(question: str = Form(...), db: Session = Depends(get_db)):
     db.refresh(new_message)
 
     return {
+        "chat_id": chat_id,
+        "message_id": new_message.message_id,
         "question": question,
         "answer": answer,
         "message": "Success"
@@ -169,18 +180,14 @@ def search_documents(question: str = Form(...)):
 
 @chat_router.get("/history")
 def get_chat_history(db: Session = Depends(get_db)):
-    history = db.query(ChatMessage).all()
-
+    history = db.query(ChatSession).all()
     return history
 
 @chat_router.get("/history/{chat_id}")
-def get_chat_history_by_id(
-    chat_id: int,
-    db: Session = Depends(get_db)
-):
+def get_chat_history_by_id(chat_id: int, db: Session = Depends(get_db)):
     history = db.query(ChatMessage).filter(
-        ChatMessage.message_id == chat_id
-    ).first()
+        ChatMessage.chat_id == chat_id
+    ).all()
 
     if not history:
         raise HTTPException(
@@ -191,21 +198,22 @@ def get_chat_history_by_id(
     return history
 
 @chat_router.delete("/history/{chat_id}")
-def delete_chat_history(
-    chat_id: int,
-    db: Session = Depends(get_db)
-):
-    history = db.query(ChatMessage).filter(
-        ChatMessage.message_id == chat_id
+def delete_chat_history(chat_id: int, db: Session = Depends(get_db)):
+    chat = db.query(ChatSession).filter(
+        ChatSession.chat_id == chat_id
     ).first()
 
-    if not history:
+    if not chat:
         raise HTTPException(
             status_code=404,
             detail="Chat history not found"
         )
+    
+    db.query(ChatMessage).filter(
+        ChatMessage.chat_id == chat_id
+    ).delete()
 
-    db.delete(history)
+    db.delete(chat)
     db.commit()
 
     return {
