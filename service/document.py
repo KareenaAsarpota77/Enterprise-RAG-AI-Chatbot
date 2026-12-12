@@ -84,4 +84,18 @@ ANSWER:
         ]
     )
 
-    return response.choices[0].message.content
+    answer = response.choices[0].message.content
+
+    return {
+        "answer": answer,
+        "sources": [
+            {
+                "chunk_id": chunk["chunk_id"],
+                "document_id": chunk["document_id"],
+                "document_name": chunk["document_name"],
+                "page_number": chunk["page_number"],
+                "relevance_score": chunk["chunk_score"]
+            }
+            for chunk in retrieved_chunks
+        ]
+    }

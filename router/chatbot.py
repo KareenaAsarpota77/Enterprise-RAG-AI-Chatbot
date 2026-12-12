@@ -146,7 +146,9 @@ def ask_document(question: str = Form(...), chat_id: int = Form(None), db: Sessi
 
         chat_id = new_chat.chat_id
 
-    answer = get_answers(question)
+    result = get_answers(question)
+    answer = result["answer"]
+    sources = result["sources"]
 
     new_message = ChatMessage(
         chat_id=chat_id,
@@ -163,6 +165,7 @@ def ask_document(question: str = Form(...), chat_id: int = Form(None), db: Sessi
         "message_id": new_message.message_id,
         "question": question,
         "answer": answer,
+        "sources": sources,
         "message": "Success"
     }
 
