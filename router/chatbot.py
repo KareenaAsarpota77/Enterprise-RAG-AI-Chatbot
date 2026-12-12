@@ -49,12 +49,7 @@ def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db))
     with open(file_path, "wb") as f:
         f.write(file_content)
 
-    document = extract_text(
-        file_content,
-        file.filename
-    )
-
-    result = store_document(document)
+    document = extract_text(file_content, file.filename)
 
     new_document = DocumentModel(
         filename=file.filename,
@@ -69,6 +64,8 @@ def upload_document(file: UploadFile = File(...), db: Session = Depends(get_db))
     db.commit()
 
     db.refresh(new_document)
+
+    result = store_document(document, new_document.document_id, new_document.filename)
 
     return {
         "message": "Success",
@@ -172,11 +169,20 @@ def ask_document(question: str = Form(...), chat_id: int = Form(None), db: Sessi
 @chat_router.post("/search")
 def search_documents(question: str = Form(...)):
     results = retrieve_chunks(question)
-
     return {
-        "question": question,
-        "results": results
-    }
+            "question": question,
+            "results": [
+                {
+                    "chunk_id": chunk.id,
+                    "chunk_text": chunk.chunk_text,
+                    "document_id": chunk.document_id,
+                    "document_name": chunk.document_name,
+                    "page_number": chunk.page_number,
+                    "relevance_score": chunk.score
+                }
+                for chunk in results.matches
+            ]
+        }
 
 @chat_router.get("/history")
 def get_chat_history(db: Session = Depends(get_db)):

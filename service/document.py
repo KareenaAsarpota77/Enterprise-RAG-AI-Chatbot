@@ -26,8 +26,12 @@ def get_answers(question: str):
         retrieved_chunks.append({
             "chunk_id": chunk.id,
             "chunk_score": chunk.score,
-            "chunk_text": chunk.chunk_text
+            "chunk_text": chunk.chunk_text,
+            "document_id": chunk.document_id,
+            "document_name": chunk.document_name,
+            "page_number": chunk.page_number
         })
+        
     content = "\n\n".join([
         chunk["chunk_text"]
         for chunk in retrieved_chunks

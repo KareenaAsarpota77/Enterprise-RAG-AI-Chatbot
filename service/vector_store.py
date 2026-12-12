@@ -42,7 +42,7 @@ def clean_document(text: str):
     text = text.strip()
     return text
 
-def parent_child_chunking(text, parent_chunker, child_chunker):
+def parent_child_chunking(text, parent_chunker, child_chunker, document_id, document_name):
     parent_chunks = {}
     children_chunks = []
 
@@ -58,19 +58,24 @@ def parent_child_chunking(text, parent_chunker, child_chunker):
         for child in child_chunks:
             children_chunks.append({
                 "parent_id": parent_id,
-                "content": child
+                "content": child,
+                "document_id": document_id,
+                "document_name": document_name,
+                "page_number": None
             })
 
     return parent_chunks, children_chunks
 
 
-def store_document(document):
+def store_document(document, document_id, document_name):
     document = clean_document(document)
 
     parent_chunks, children_chunks = parent_child_chunking(
         text=document,
         parent_chunker=paragraph_chunking,
-        child_chunker=recursive_chunking
+        child_chunker=recursive_chunking,
+        document_id=document_id,
+        document_name=document_name
     )
 
     chunks_result = children_chunks
@@ -79,7 +84,10 @@ def store_document(document):
         "_id": f"chunk_{i}",
         "chunk_text": chunk["content"],
         "source": "Document",
-        "parent_id": chunk["parent_id"]
+        "parent_id": chunk["parent_id"],
+        "document_id": document_id,
+        "document_name": document_name,
+        "page_number": chunk["page_number"]
     } for i, chunk in enumerate(chunks_result)]
 
     index.documents.upsert(
@@ -104,7 +112,7 @@ def semantic_search(query: str):
                 "query": query
             }
         ],
-        include_fields=["chunk_text", "source", "parent_id"]
+        include_fields=["chunk_text", "source", "parent_id", "document_id", "document_name", "page_number"]
     )
 
     return response.matches
@@ -120,7 +128,7 @@ def keyword_search(query: str):
                 "query": query
             }
         ],
-        include_fields=["chunk_text", "source", "parent_id"]
+        include_fields=["chunk_text", "source", "parent_id", "document_id", "document_name", "page_number"]
     )
 
     return response.matches
@@ -146,7 +154,10 @@ def reciprocal_rank_fusion(result_list, weights=None, k=60):
             if chunk_id not in fused:
                 fused[chunk_id] = {
                     "text": get_text(match),
-                    "score": 0.0
+                    "score": 0.0,
+                    "document_id": getattr(match, "document_id", None),       
+                    "document_name": getattr(match, "document_name", None),   
+                    "page_number": getattr(match, "page_number", None)        
                 }
 
             fused[chunk_id]["score"] += weight / (k + rank)
@@ -184,7 +195,10 @@ def rerank(query: str, candidates, top_n: int = 5):
     documents = [
         {
             "id": chunk_id,
-            "text": data["text"]
+            "text": data["text"],
+            "document_id": data.get("document_id"),
+            "document_name": data.get("document_name"),
+            "page_number": data.get("page_number")
         }
         for chunk_id, data in candidates
     ]
@@ -206,7 +220,10 @@ def rerank(query: str, candidates, top_n: int = 5):
             "id": chunk_id,
             "score": ranked.score,
             "rrf_score": data["score"],
-            "chunk_text": data["text"]
+            "chunk_text": data["text"],
+            "document_id": data["document_id"],
+            "document_name": data["document_name"],
+            "page_number": data["page_number"]
         })
 
     return reranked
@@ -226,7 +243,10 @@ def retrieve_chunks(query: str):
         SimpleNamespace(
             id=chunk["id"],
             score=chunk["score"],
-            chunk_text=chunk["chunk_text"]
+            chunk_text=chunk["chunk_text"],
+             document_id=chunk["document_id"],
+            document_name=chunk["document_name"],
+            page_number=chunk["page_number"]
         )
         for chunk in reranked_result
     ]
